@@ -537,3 +537,14 @@ def test_range_docstring():
     assert(str(r) == "[-inf, inf)")
     assert(float('-inf') in r)
     assert(float('inf') not in r)
+
+
+def test_range_endpoint_type_argument():
+    def extend(interval: Range[datetime.date]) -> Range[datetime.date]:
+        return Range(interval.start, interval.end + datetime.timedelta(days=1))
+
+    start = datetime.date(2024, 2, 28)
+    end = datetime.date(2024, 2, 29)
+    interval = Range[datetime.date](start, end)
+    assert extend(interval) == Range(start, datetime.date(2024, 3, 1))
+    assert interval.end == end

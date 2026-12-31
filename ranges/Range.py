@@ -1,15 +1,15 @@
 from contextlib import suppress
 import re
-from ._helper import _InfiniteValue, Inf, Rangelike, RangelikeString
+from ._helper import _InfiniteValue, Inf, Rangelike
 import ranges  # avoid circular imports by explicitly referring to ranges.RangeSet when needed
-from typing import Any, TypeVar, Union
+from typing import Any, Generic, TypeVar, Union, overload
 
 
 T = TypeVar('T', bound=Any)
 _sentinel = object()
 
 
-class Range:
+class Range(Generic[T]):
     """ Range(self, *args)
     A class representing a range from a start value to an end value.
     The start and end need not be numeric, but they must be comparable.
@@ -128,8 +128,24 @@ class Range:
     include_start: bool
     include_end: bool
 
-    def __init__(self, *args: Union['Range', RangelikeString, T],
-                 start: T = _sentinel, end: T = _sentinel,
+    @overload
+    def __init__(self, lower: T, upper: T, /, *, start: T = ..., end: T = ...,
+                 include_start: bool = True, include_end: bool = False): ...
+
+    @overload
+    def __init__(self, other: 'Range[T]', /, *, start: T = ..., end: T = ...,
+                 include_start: bool = True, include_end: bool = False): ...
+
+    @overload
+    def __init__(self: 'Range[float]', text: str, /, *, start: float = ..., end: float = ...,
+                 include_start: bool = True, include_end: bool = False): ...
+
+    @overload
+    def __init__(self, *, start: T = ..., end: T = ...,
+                 include_start: bool = True, include_end: bool = False): ...
+
+    def __init__(self, *args: Any,
+                 start: Any = _sentinel, end: Any = _sentinel,
                  include_start: bool = True, include_end: bool = False):
         """ __init__(self, *args)
         Constructs a new Range from `start` to `end`, or from an existing range.
@@ -184,8 +200,8 @@ class Range:
         if rng is not None:
             # case 1: construct from Range
             if isinstance(rng, Range):
-                self.start = rng.start
-                self.end = rng.end
+                start = rng.start
+                end = rng.end
                 self.include_start = rng.include_start
                 self.include_end = rng.include_end
             # case 3: construct from String
@@ -193,6 +209,8 @@ class Range:
                 pattern = r"(\[|\()\s*([^\s,]+)\s*(?:,|\.\.)\s*([^\s,]+)\s*(\]|\))"
                 match = re.match(pattern, rng)
                 try:
+                    if match is None:
+                        raise AttributeError()
                     # check for validity of open-bracket
                     if match.group(1) == "[":
                         self.include_start = True
@@ -208,12 +226,12 @@ class Range:
                     else:
                         raise AttributeError()
                     # check start and end values
-                    self.start = float(match.group(2))
-                    self.end = float(match.group(3))
-                    if self.start.is_integer():
-                        self.start = int(self.start)
-                    if self.end.is_integer():
-                        self.end = int(self.end)
+                    start = float(match.group(2))
+                    end = float(match.group(3))
+                    if start.is_integer():
+                        start = int(start)
+                    if end.is_integer():
+                        end = int(end)
                 except (AttributeError, IndexError):
                     raise ValueError(f"Range '{rng}' was given in wrong format. Must be like '(start, end)' " +
                                      "where () means exclusive, [] means inclusive")
@@ -222,10 +240,8 @@ class Range:
             # removed: construct from iterable representing start/end
             else:
                 raise ValueError(f"cannot construct a new Range from an object of type '{type(rng)}'")
-        else:
-            # case 4 or 5: construct from positional args or kwargs
-            self.start = start
-            self.end = end
+        self.start = start
+        self.end = end
         try:
             if self.start > self.end:  # start != float('-inf') and end != float('inf') and
                 raise ValueError("start must be less than or equal to end")
@@ -699,7 +715,7 @@ class Range:
         """
         return self.symmetric_difference(other)
 
-    def __invert__(self) -> 'RangeSet':
+    def __invert__(self) -> 'ranges.RangeSet':
         """
         Equivalent to self.complement()
 
@@ -707,7 +723,7 @@ class Range:
         """
         return self.complement()
 
-    def __contains__(self, item: T) -> bool:
+    def __contains__(self, item: Union[T, 'Range', 'ranges.RangeSet']) -> bool:
         """
         Returns `True` if the given item is inside the bounds of this range,
         `False` if it isn't.
